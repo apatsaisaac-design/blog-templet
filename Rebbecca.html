@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Kasungu NP — Command Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{
+  --bg:#0f1117; --s1:#161b24; --s2:#1c2333; --s3:#242c3d;
+  --bdr:#2a3348; --bdr2:#3a4a66;
+  --t1:#e8edf5; --t2:#94a3b8; --t3:#4a5a78;
+  --grn:#22c55e; --grn2:#16a34a; --grn3:#052e16;
+  --blu:#3b82f6; --blu2:#1d4ed8;
+  --amb:#f59e0b; --amb2:#92400e;
+  --red:#ef4444; --red2:#7f1d1d;
+  --cyn:#06b6d4; --cyn2:#0e7490;
+  --pur:#a855f7;
+  --lion:#f59e0b; --elephant:#818cf8;
+  --giraffe:#34d399; --hippo:#38bdf8;
+  --glow-grn:0 0 12px rgba(34,197,94,0.4);
+  --glow-blu:0 0 12px rgba(59,130,246,0.4);
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--t1);font-family:'Inter',sans-serif;font-size:13px;}
+
+/* ─── GRID LAYOUT ─────────────────────────────────── */
+/* 
+  Top bar (52px)
+  Below: 3 columns
+    col-L: 280px  — kpi cards + species + alerts
+    col-M: flex   — MAP (top 65%) + bottom stat strip (35%)
+    col-R: 260px  — animal detail + chart + list
+*/
+.top-bar{
+  height:52px; background:var(--s1);
+  border-bottom:1px solid var(--bdr);
+  display:flex; align-items:center;
+  padding:0 16px; gap:16px;
+  position:relative; z-index:1000;
+  flex-shrink:0;
+}
+.body{
+  display:grid;
+  grid-template-columns:280px 1fr 260px;
+  grid-template-rows:1fr;
+  height:calc(100vh - 52px);
+  overflow:hidden;
+}
+
+/* ─── TOP BAR ─────────────────────────────────────── */
+.brand{display:flex;align-items:center;gap:10px;}
+.brand-icon{
+  width:34px;height:34px;border-radius:8px;
+  background:linear-gradient(135deg,var(--grn2),var(--grn));
+  display:flex;align-items:center;justify-content:center;font-size:17px;
+}
+.brand-txt h1{font-size:14px;font-weight:700;letter-spacing:.5px;line-height:1;}
+.brand-txt p{font-size:10px;color:var(--t2);letter-spacing:.3px;}
+.top-pills{display:flex;gap:8px;margin-left:auto;}
+.pill{
+  display:flex;align-items:center;gap:6px;
+  background:var(--s2);border:1px solid var(--bdr);
+  border-radius:20px;padding:5px 12px;
+  font-size:11px;color:var(--t2);cursor:pointer;
+  transition:all .2s;
+}
+.pill:hover,.pill.active{background:var(--s3);border-color:var(--bdr2);color:var(--t1);}
+.pill.live{border-color:var(--grn2);color:var(--grn);}
+.dot-live{width:6px;height:6px;border-radius:50%;background:var(--grn);animation:blink 1.2s infinite;}
+@keyframes blink{0%,100%{opacity:1;}50%{opacity:.1;}}
+.top-clk{font-family:'JetBrains Mono';font-size:12px;color:var(--t2);border-left:1px solid var(--bdr);padding-left:14px;}
+.top-date{font-size:10px;color:var(--t3);font-family:'JetBrains Mono';}
+
+/* reserve select */
+.res-sel{
+  background:var(--s2);border:1px solid var(--bdr);color:var(--t1);
+  padding:5px 10px;border-radius:6px;font-family:'Inter';font-size:11px;
+  cursor:pointer;outline:none;
+}
+
+/* ─── LEFT COLUMN ─────────────────────────────────── */
+.col-l{
+  background:var(--s1); border-right:1px solid var(--bdr);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.l-scroll{overflow-y:auto;flex:1;padding:10px;}
+
+/* KPI row */
+.kpi-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;}
+.kpi{
+  background:var(--s2);border:1px solid var(--bdr);border-radius:8px;
+  padding:10px 12px;
+}
+.kpi-val{font-size:22px;font-weight:700;font-family:'JetBrains Mono';line-height:1;}
+.kpi-lbl{font-size:9px;text-transform:uppercase;letter-spacing:1.2px;color:var(--t2);margin-top:2px;}
+.kpi-sub{font-size:9px;color:var(--t3);margin-top:3px;}
+
+/* Section header */
+.sec-hdr{
+  font-size:10px;font-weight:600;text-transform:uppercase;
+  letter-spacing:1.5px;color:var(--t3);
+  margin-bottom:7px;margin-top:2px;
+  display:flex;align-items:center;gap:6px;
+}
+.sec-hdr::after{content:'';flex:1;height:1px;background:var(--bdr);}
+
+/* Species cards */
+.sp-card{
+  background:var(--s2);border:1px solid var(--bdr);border-radius:8px;
+  padding:10px;margin-bottom:6px;cursor:pointer;
+  transition:all .2s;position:relative;overflow:hidden;
+}
+.sp-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;border-radius:2px 0 0 2px;}
+.sp-card.lion::before{background:var(--lion);}
+.sp-card.elephant::before{background:var(--elephant);}
+.sp-card.giraffe::before{background:var(--giraffe);}
+.sp-card.hippo::before{background:var(--hippo);}
+.sp-card:hover{border-color:var(--bdr2);background:var(--s3);}
+.sp-card.active{border-color:var(--bdr2);background:var(--s3);}
+.sp-top{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+.sp-em{font-size:20px;}
+.sp-name{font-weight:600;font-size:13px;flex:1;}
+.sp-sw{
+  width:32px;height:18px;border-radius:9px;
+  background:var(--s3);border:1px solid var(--bdr);
+  position:relative;cursor:pointer;transition:background .3s;
+}
+.sp-sw.on{background:var(--grn2);}
+.sp-sw::after{content:'';position:absolute;width:14px;height:14px;border-radius:50%;
+  background:#fff;top:1px;left:1px;transition:transform .3s;box-shadow:0 1px 4px rgba(0,0,0,.4);}
+.sp-sw.on::after{transform:translateX(14px);}
+.sp-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;}
+.sp-num{background:var(--s1);border-radius:5px;padding:5px;text-align:center;}
+.sp-nv{font-family:'JetBrains Mono';font-size:14px;font-weight:600;}
+.sp-nl{font-size:8px;color:var(--t3);text-transform:uppercase;letter-spacing:.8px;margin-top:1px;}
+.lion .sp-nv{color:var(--lion);}
+.elephant .sp-nv{color:var(--elephant);}
+.giraffe .sp-nv{color:var(--giraffe);}
+.hippo .sp-nv{color:var(--hippo);}
+
+/* Alert feed */
+.af-item{
+  display:flex;gap:8px;padding:7px 8px;border-radius:6px;
+  border-left:2px solid transparent;background:var(--s2);
+  margin-bottom:4px;font-size:11px;line-height:1.4;
+  animation:fadeUp .35s ease;
+}
+@keyframes fadeUp{from{opacity:0;transform:translateY(-5px);}to{opacity:1;transform:none;}}
+.af-item.d{border-color:var(--red);}
+.af-item.w{border-color:var(--amb);}
+.af-item.g{border-color:var(--grn);}
+.af-item.i{border-color:var(--blu);}
+.af-icon{font-size:13px;flex-shrink:0;margin-top:1px;}
+.af-body{flex:1;}
+.af-msg{color:var(--t1);}
+.af-time{font-family:'JetBrains Mono';font-size:9px;color:var(--t3);margin-top:2px;}
+
+/* ─── MIDDLE COLUMN ────────────────────────────────── */
+.col-m{display:flex;flex-direction:column;overflow:hidden;position:relative;}
+.map-wrap{flex:1;position:relative;min-height:0;}
+#map{position:absolute;inset:0;}
+
+/* Map toolbar */
+.map-tb{
+  position:absolute;top:10px;right:10px;z-index:800;
+  display:flex;flex-direction:column;gap:5px;
+}
+.mb{
+  width:34px;height:34px;background:rgba(22,27,36,.88);
+  border:1px solid var(--bdr);border-radius:7px;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;
+  font-size:14px;color:var(--t2);transition:all .2s;
+  backdrop-filter:blur(8px);
+}
+.mb:hover,.mb.on{background:var(--blu2);border-color:var(--blu);color:#fff;}
+.mb.on-grn{background:var(--grn2);border-color:var(--grn);color:#fff;}
+
+/* Map search */
+.map-search{
+  position:absolute;top:10px;left:10px;z-index:800;
+  display:flex;gap:6px;
+}
+.ms-input{
+  background:rgba(22,27,36,.9);border:1px solid var(--bdr);
+  color:var(--t1);padding:7px 12px;border-radius:7px;
+  font-family:'Inter';font-size:12px;outline:none;width:180px;
+  backdrop-filter:blur(8px);
+}
+.ms-input::placeholder{color:var(--t3);}
+.ms-btn{
+  background:rgba(22,27,36,.9);border:1px solid var(--bdr);
+  color:var(--t2);padding:7px 10px;border-radius:7px;
+  cursor:pointer;font-size:13px;transition:all .2s;
+}
+.ms-btn:hover{border-color:var(--blu);color:var(--blu);}
+
+/* Map footer coords */
+.map-coords{
+  position:absolute;bottom:8px;left:50%;transform:translateX(-50%);
+  z-index:800;background:rgba(15,17,23,.88);border:1px solid var(--bdr);
+  border-radius:20px;padding:4px 16px;
+  font-family:'JetBrains Mono';font-size:10px;color:var(--t3);
+  display:flex;gap:16px;backdrop-filter:blur(6px);
+}
+.cv{color:var(--t1);}
+
+/* Bottom stat strip */
+.stat-strip{
+  height:130px;flex-shrink:0;
+  background:var(--s1);border-top:1px solid var(--bdr);
+  display:grid;grid-template-columns:repeat(4,1fr);
+  gap:0;
+}
+.ss-cell{
+  padding:10px 14px;border-right:1px solid var(--bdr);
+  display:flex;flex-direction:column;justify-content:space-between;
+}
+.ss-cell:last-child{border-right:none;}
+.ss-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;}
+.ss-title{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:1px;color:var(--t2);}
+.ss-icon{font-size:16px;}
+.ss-bar-bg{height:5px;background:var(--s3);border-radius:3px;overflow:hidden;margin-bottom:4px;}
+.ss-bar{height:100%;border-radius:3px;transition:width .6s ease;}
+.ss-nums{display:flex;justify-content:space-between;font-family:'JetBrains Mono';font-size:10px;color:var(--t3);}
+.ss-val{font-family:'JetBrains Mono';font-size:20px;font-weight:700;}
+
+/* ─── RIGHT COLUMN ─────────────────────────────────── */
+.col-r{
+  background:var(--s1);border-left:1px solid var(--bdr);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.r-scroll{overflow-y:auto;flex:1;}
+.r-sec{padding:10px 12px;border-bottom:1px solid var(--bdr);}
+
+/* Animal detail card */
+.det-band{
+  display:flex;align-items:center;gap:10px;
+  padding:10px 12px;border-bottom:1px solid var(--bdr);
+}
+.det-ava{
+  width:46px;height:46px;border-radius:10px;
+  background:var(--s2);border:2px solid var(--bdr);
+  display:flex;align-items:center;justify-content:center;font-size:26px;
+  flex-shrink:0;
+}
+.det-name{font-weight:700;font-size:15px;line-height:1.1;}
+.det-id{font-family:'JetBrains Mono';font-size:10px;color:var(--t3);margin-top:2px;}
+.det-status{
+  display:inline-flex;align-items:center;gap:4px;
+  font-size:9px;padding:2px 7px;border-radius:10px;margin-top:4px;
+}
+.det-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:10px 12px;border-bottom:1px solid var(--bdr);}
+.det-cell{background:var(--s2);border-radius:6px;padding:8px 10px;border:1px solid var(--bdr);}
+.det-lbl{font-size:9px;text-transform:uppercase;letter-spacing:1px;color:var(--t3);}
+.det-val{font-family:'JetBrains Mono';font-size:13px;font-weight:600;margin-top:2px;}
+
+/* Battery bar */
+.batt-wrap{display:flex;align-items:center;gap:6px;margin-top:3px;}
+.batt-track{flex:1;height:4px;background:var(--s3);border-radius:2px;overflow:hidden;}
+.batt-fill{height:100%;border-radius:2px;transition:width .5s;}
+
+/* Trail slider */
+.trail-sec{padding:10px 12px;border-bottom:1px solid var(--bdr);}
+.tslider{width:100%;accent-color:var(--blu);margin-top:6px;cursor:pointer;}
+
+/* Mini chart canvas */
+.chart-sec{padding:10px 12px;border-bottom:1px solid var(--bdr);}
+.chart-tabs{display:flex;gap:4px;margin-bottom:6px;}
+.ctab{
+  font-size:10px;padding:3px 8px;border-radius:5px;cursor:pointer;
+  background:var(--s2);border:1px solid var(--bdr);color:var(--t2);
+  transition:all .2s;
+}
+.ctab.active{background:var(--blu2);border-color:var(--blu);color:#fff;}
+canvas#spark{width:100%;height:60px;display:block;}
+
+/* Weather widget */
+.wx-sec{padding:10px 12px;border-bottom:1px solid var(--bdr);}
+.wx-row{display:flex;align-items:center;gap:10px;}
+.wx-icon{font-size:28px;}
+.wx-info{flex:1;}
+.wx-temp{font-family:'JetBrains Mono';font-size:20px;font-weight:700;}
+.wx-desc{font-size:11px;color:var(--t2);}
+.wx-sub{display:flex;gap:10px;margin-top:4px;}
+.wx-item{font-size:10px;color:var(--t3);}
+.wx-item span{color:var(--t1);}
+
+/* Animal list */
+.alist-sec{flex:1;overflow:hidden;display:flex;flex-direction:column;}
+.alist-hdr{padding:8px 12px;border-bottom:1px solid var(--bdr);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;}
+.alist-filter{display:flex;gap:4px;}
+.af-btn{font-size:9px;padding:2px 7px;border-radius:10px;cursor:pointer;
+  background:var(--s2);border:1px solid var(--bdr);color:var(--t2);transition:all .15s;}
+.af-btn.on{background:var(--s3);border-color:var(--bdr2);color:var(--t1);}
+.alist-body{overflow-y:auto;flex:1;}
+.ali{
+  display:flex;align-items:center;gap:8px;
+  padding:8px 12px;border-bottom:1px solid var(--bdr);
+  cursor:pointer;transition:background .15s;
+}
+.ali:hover{background:var(--s2);}
+.ali.sel{background:var(--s2);border-left:3px solid var(--blu);}
+.ali-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.ali-info{flex:1;}
+.ali-name{font-weight:600;font-size:12px;line-height:1.1;}
+.ali-sub{font-size:10px;color:var(--t3);font-family:'JetBrains Mono';}
+.ali-badge{font-size:9px;padding:2px 6px;border-radius:8px;font-family:'JetBrains Mono';}
+.b-ok{background:rgba(34,197,94,.12);color:var(--grn);border:1px solid rgba(34,197,94,.2);}
+.b-wn{background:rgba(245,158,11,.12);color:var(--amb);border:1px solid rgba(245,158,11,.2);}
+.b-dn{background:rgba(239,68,68,.12);color:var(--red);border:1px solid rgba(239,68,68,.2);}
+
+/* Leaflet popup */
+.leaflet-popup-content-wrapper{background:var(--s2)!important;border:1px solid var(--bdr2)!important;
+  border-radius:8px!important;box-shadow:0 8px 24px rgba(0,0,0,.5)!important;color:var(--t1)!important;}
+.leaflet-popup-tip{background:var(--s2)!important;}
+.pt{font-weight:700;font-size:13px;margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid var(--bdr);}
+.pr{display:flex;justify-content:space-between;font-size:11px;margin-bottom:2px;color:var(--t2);}
+.pr span:last-child{color:var(--t1);font-family:'JetBrains Mono';}
+
+/* Scrollbar */
+::-webkit-scrollbar{width:4px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--bdr2);border-radius:2px;}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="top-bar">
+  <div class="brand">
+    <div class="brand-icon">🏞</div>
+    <div class="brand-txt">
+      <h1>KASUNGU NATIONAL PARK</h1>
+      <p>Wildlife Command &amp; Tracking Centre · Malawi</p>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;margin-left:20px;">
+    <select class="res-sel" id="resSel">
+      <option>Kasungu NP</option>
+      <option>Liwonde NP</option>
+      <option>Majete WR</option>
+      <option>Nyika NP</option>
+      <option>Nkhotakota WR</option>
+    </select>
+  </div>
+  <div class="top-pills">
+    <div class="pill live"><div class="dot-live"></div>LIVE TRACKING</div>
+    <div class="pill active" id="pill-sat" onclick="setBm('sat',this)">🛰 Satellite</div>
+    <div class="pill" id="pill-osm" onclick="setBm('osm',this)">🗺 Streets</div>
+    <div class="pill" id="pill-topo" onclick="setBm('topo',this)">⛰ Topo</div>
+    <div class="pill" id="pill-paths" onclick="togglePaths(this)">〰 Trails</div>
+    <div class="pill" id="pill-zones" onclick="toggleZones(this)">🔷 Zones</div>
+  </div>
+  <div class="top-clk">
+    <div id="clk" style="font-size:14px;">--:--:--</div>
+    <div class="top-date" id="dat">--- -- ----</div>
+  </div>
+</div>
+
+<!-- BODY GRID -->
+<div class="body">
+
+  <!-- LEFT COLUMN -->
+  <div class="col-l">
+  <div class="l-scroll">
+
+    <!-- KPI Cards -->
+    <div class="kpi-row" style="margin-top:10px;">
+      <div class="kpi">
+        <div class="kpi-val" style="color:var(--grn);">74</div>
+        <div class="kpi-lbl">Collared</div>
+        <div class="kpi-sub">↑ 2 this month</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-val" style="color:var(--blu);">68</div>
+        <div class="kpi-lbl">Active now</div>
+        <div class="kpi-sub">91.9% uptime</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-val" style="color:var(--amb);" id="kAlerts">3</div>
+        <div class="kpi-lbl">Alerts</div>
+        <div class="kpi-sub">2 boundary · 1 low bat.</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-val" style="color:var(--pur);">2,316</div>
+        <div class="kpi-lbl">Area km²</div>
+        <div class="kpi-sub">Park size</div>
+      </div>
+    </div>
+
+    <!-- Species -->
+    <div class="sec-hdr">Species Monitor</div>
+
+    <div class="sp-card lion active" onclick="focusSp('lion',this)">
+      <div class="sp-top">
+        <span class="sp-em">🦁</span>
+        <span class="sp-name">Lions</span>
+        <div class="sp-sw on" id="sw-lion" onclick="event.stopPropagation();toggleSp('lion',this)"></div>
+      </div>
+      <div class="sp-nums">
+        <div class="sp-num"><div class="sp-nv">14</div><div class="sp-nl">Total</div></div>
+        <div class="sp-num"><div class="sp-nv">11</div><div class="sp-nl">Active</div></div>
+        <div class="sp-num"><div class="sp-nv" style="color:var(--red);">2</div><div class="sp-nl">Alerts</div></div>
+      </div>
+    </div>
+
+    <div class="sp-card elephant" onclick="focusSp('elephant',this)">
+      <div class="sp-top">
+        <span class="sp-em">🐘</span>
+        <span class="sp-name">Elephants</span>
+        <div class="sp-sw on" id="sw-elephant" onclick="event.stopPropagation();toggleSp('elephant',this)"></div>
+      </div>
+      <div class="sp-nums">
+        <div class="sp-num"><div class="sp-nv">32</div><div class="sp-nl">Total</div></div>
+        <div class="sp-num"><div class="sp-nv">29</div><div class="sp-nl">Active</div></div>
+        <div class="sp-num"><div class="sp-nv" style="color:var(--amb);">1</div><div class="sp-nl">Alerts</div></div>
+      </div>
+    </div>
+
+    <div class="sp-card giraffe" onclick="focusSp('giraffe',this)">
+      <div class="sp-top">
+        <span class="sp-em">🦒</span>
+        <span class="sp-name">Giraffes</span>
+        <div class="sp-sw on" id="sw-giraffe" onclick="event.stopPropagation();toggleSp('giraffe',this)"></div>
+      </div>
+      <div class="sp-nums">
+        <div class="sp-num"><div class="sp-nv">19</div><div class="sp-nl">Total</div></div>
+        <div class="sp-num"><div class="sp-nv">19</div><div class="sp-nl">Active</div></div>
+        <div class="sp-num"><div class="sp-nv" style="color:var(--grn);">0</div><div class="sp-nl">Alerts</div></div>
+      </div>
+    </div>
+
+    <div class="sp-card hippo" onclick="focusSp('hippo',this)">
+      <div class="sp-top">
+        <span class="sp-em">🦛</span>
+        <span class="sp-name">Hippos</span>
+        <div class="sp-sw on" id="sw-hippo" onclick="event.stopPropagation();toggleSp('hippo',this)"></div>
+      </div>
+      <div class="sp-nums">
+        <div class="sp-num"><div class="sp-nv">9</div><div class="sp-nl">Total</div></div>
+        <div class="sp-num"><div class="sp-nv">9</div><div class="sp-nl">Active</div></div>
+        <div class="sp-num"><div class="sp-nv" style="color:var(--grn);">0</div><div class="sp-nl">Alerts</div></div>
+      </div>
+    </div>
+
+    <!-- Activity Log -->
+    <div class="sec-hdr" style="margin-top:10px;">Activity Log</div>
+    <div id="aFeed"></div>
+
+  </div>
+  </div>
+
+  <!-- MIDDLE COLUMN -->
+  <div class="col-m">
+    <div class="map-wrap">
+      <div id="map"></div>
+
+      <!-- Map search -->
+      <div class="map-search">
+        <input class="ms-input" id="searchBox" placeholder="&#128269; Search animal or zone..." oninput="filterAnimals(this.value)">
+        <button class="ms-btn" onclick="fitPark()" title="Fit park">⊡</button>
+      </div>
+
+      <!-- Map toolbar (right) -->
+      <div class="map-tb">
+        <button class="mb" onclick="map.zoomIn()" title="Zoom in">+</button>
+        <button class="mb" onclick="map.zoomOut()" title="Zoom out">−</button>
+        <button class="mb on-grn" id="mb-cluster" onclick="toggleCluster(this)" title="Clustering">⬡</button>
+        <button class="mb" id="mb-heat" onclick="toggleHeat(this)" title="Heat zones">🔥</button>
+        <button class="mb" id="mb-ruler" onclick="toggleRuler(this)" title="Measure">📏</button>
+      </div>
+
+      <div class="map-coords">
+        <span>Lat <span class="cv" id="mLat">-12.946</span></span>
+        <span>Lng <span class="cv" id="mLng">33.136</span></span>
+        <span>Zoom <span class="cv" id="mZm">10</span></span>
+        <span id="mSel" style="color:var(--grn);font-weight:600;">No selection</span>
+      </div>
+    </div>
+
+    <!-- Bottom stat strip -->
+    <div class="stat-strip">
+      <!-- Battery health -->
+      <div class="ss-cell">
+        <div class="ss-top"><div class="ss-title">Collar Battery</div><div class="ss-icon">🔋</div></div>
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--t2);margin-bottom:3px;">
+            <span>Fleet avg</span><span id="battAvg" style="color:var(--t1);font-family:'JetBrains Mono';">77%</span>
+          </div>
+          <div class="ss-bar-bg"><div class="ss-bar" id="battBar" style="width:77%;background:var(--grn);"></div></div>
+          <div class="ss-nums"><span>3 low (&lt;30%)</span><span id="battHi">14 full</span></div>
+        </div>
+        <div style="font-size:10px;color:var(--t3);margin-top:4px;">Next scheduled recharge: 3 days</div>
+      </div>
+      <!-- Fix rate -->
+      <div class="ss-cell">
+        <div class="ss-top"><div class="ss-title">GPS Fix Rate</div><div class="ss-icon">📡</div></div>
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--t2);margin-bottom:3px;">
+            <span>Success rate</span><span style="color:var(--grn);font-family:'JetBrains Mono';">96.2%</span>
+          </div>
+          <div class="ss-bar-bg"><div class="ss-bar" style="width:96%;background:var(--cyn);"></div></div>
+          <div class="ss-nums"><span>48 fixes/animal/day</span><span>1,124 today</span></div>
+        </div>
+        <div style="font-size:10px;color:var(--t3);margin-top:4px;">Last sync: <span id="lastSync" style="color:var(--t1);">--s ago</span></div>
+      </div>
+      <!-- Movement heatmap -->
+      <div class="ss-cell">
+        <div class="ss-top"><div class="ss-title">Zone Activity</div><div class="ss-icon">🗺</div></div>
+        <div style="display:flex;flex-direction:column;gap:3px;">
+          <div style="display:flex;align-items:center;gap:6px;font-size:10px;">
+            <span style="width:48px;color:var(--t2);">North</span>
+            <div class="ss-bar-bg" style="flex:1;margin:0;"><div class="ss-bar" style="width:72%;background:var(--lion);"></div></div>
+            <span style="font-family:'JetBrains Mono';font-size:9px;color:var(--t3);">18</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;font-size:10px;">
+            <span style="width:48px;color:var(--t2);">Central</span>
+            <div class="ss-bar-bg" style="flex:1;margin:0;"><div class="ss-bar" style="width:88%;background:var(--elephant);"></div></div>
+            <span style="font-family:'JetBrains Mono';font-size:9px;color:var(--t3);">22</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;font-size:10px;">
+            <span style="width:48px;color:var(--t2);">South</span>
+            <div class="ss-bar-bg" style="flex:1;margin:0;"><div class="ss-bar" style="width:56%;background:var(--giraffe);"></div></div>
+            <span style="font-family:'JetBrains Mono';font-size:9px;color:var(--t3);">14</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;font-size:10px;">
+            <span style="width:48px;color:var(--t2);">River</span>
+            <div class="ss-bar-bg" style="flex:1;margin:0;"><div class="ss-bar" style="width:36%;background:var(--hippo);"></div></div>
+            <span style="font-family:'JetBrains Mono';font-size:9px;color:var(--t3);">9</span>
+          </div>
+        </div>
+      </div>
+      <!-- Threat level -->
+      <div class="ss-cell">
+        <div class="ss-top"><div class="ss-title">Threat Monitor</div><div class="ss-icon">🛡</div></div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="text-align:center;">
+            <div style="font-size:28px;font-weight:700;font-family:'JetBrains Mono';color:var(--amb);">LOW</div>
+            <div style="font-size:9px;color:var(--t3);letter-spacing:1px;text-transform:uppercase;">Threat Level</div>
+          </div>
+          <div style="flex:1;">
+            <div style="font-size:10px;color:var(--t2);margin-bottom:3px;">🦁 Boundary proximity: 2</div>
+            <div style="font-size:10px;color:var(--t2);margin-bottom:3px;">⚡ Snare activity: 0</div>
+            <div style="font-size:10px;color:var(--t2);">🚗 Vehicles: 1 flagged</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT COLUMN -->
+  <div class="col-r">
+
+    <!-- Selected animal -->
+    <div class="det-band">
+      <div class="det-ava" id="dAva">🦁</div>
+      <div>
+        <div class="det-name" id="dName">Chewa — M</div>
+        <div class="det-id" id="dId">KNP-L001 · GPS-12A</div>
+        <div class="det-status b-ok" id="dStBadge">● Active</div>
+      </div>
+    </div>
+
+    <div class="det-grid">
+      <div class="det-cell"><div class="det-lbl">Speed</div><div class="det-val" id="dSpd">3.2 km/h</div></div>
+      <div class="det-cell"><div class="det-lbl">Last Fix</div><div class="det-val" id="dFix">3m ago</div></div>
+      <div class="det-cell"><div class="det-lbl">Zone</div><div class="det-val" id="dZone">North</div></div>
+      <div class="det-cell"><div class="det-lbl">Fixes/day</div><div class="det-val" id="dFxd">48</div></div>
+      <div class="det-cell" style="grid-column:span 2;">
+        <div class="det-lbl">Battery</div>
+        <div class="batt-wrap">
+          <div class="batt-track" style="flex:1;">
+            <div class="batt-fill" id="dBattFill" style="width:82%;background:var(--grn);"></div>
+          </div>
+          <span class="det-val" id="dBatt" style="font-size:12px;">82%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Trail slider -->
+    <div class="r-sec">
+      <div class="sec-hdr" style="margin-bottom:4px;">Movement Trail — <span id="trHrs">24</span>h</div>
+      <input type="range" min="1" max="72" value="24" class="tslider" id="trSlider"
+             oninput="document.getElementById('trHrs').textContent=this.value;rebuildPaths();">
+    </div>
+
+    <!-- Chart with tabs -->
+    <div class="chart-sec">
+      <div class="sec-hdr" style="margin-bottom:6px;">Analytics</div>
+      <div class="chart-tabs">
+        <div class="ctab active" onclick="setChartMode('activity',this)">Activity</div>
+        <div class="ctab" onclick="setChartMode('speed',this)">Speed</div>
+        <div class="ctab" onclick="setChartMode('distance',this)">Distance</div>
+      </div>
+      <canvas id="spark"></canvas>
+    </div>
+
+    <!-- Weather -->
+    <div class="r-sec">
+      <div class="sec-hdr" style="margin-bottom:6px;">Park Conditions</div>
+      <div class="wx-row">
+        <div class="wx-icon">⛅</div>
+        <div class="wx-info">
+          <div class="wx-temp">28°C</div>
+          <div class="wx-desc">Partly cloudy · Kasungu</div>
+          <div class="wx-sub">
+            <div class="wx-item">Humidity <span>64%</span></div>
+            <div class="wx-item">Wind <span>12 km/h</span></div>
+            <div class="wx-item">UV <span>High</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Animal list -->
+    <div class="alist-sec">
+      <div class="alist-hdr">
+        <div class="sec-hdr" style="margin:0;flex:1;">Animals</div>
+        <div class="alist-filter">
+          <div class="af-btn on" onclick="filterSp('all',this)">All</div>
+          <div class="af-btn" onclick="filterSp('lion',this)">🦁</div>
+          <div class="af-btn" onclick="filterSp('elephant',this)">🐘</div>
+          <div class="af-btn" onclick="filterSp('giraffe',this)">🦒</div>
+          <div class="af-btn" onclick="filterSp('hippo',this)">🦛</div>
+        </div>
+      </div>
+      <div class="alist-body" id="alist"></div>
+    </div>
+
+  </div>
+</div><!-- /body -->
+<script>
+const KNP={"type":"FeatureCollection","features":[{"id":"0","type":"Feature","properties":{"AREA":2358623436.332,"PERIMETER":274692.385,"EACODE":20115901,"HOUSEHOLDS":98.0,"TOTAL":385,"MALE":207,"FEMALE":178,"TA":"Kasungu NP","TA_CODE":20115,"DISTRICT":"Kasungu","DIST_CODE":201,"CODE":24,"FEATURE":901,"EA_CODE2":20115000,"NAME":"Kasungu National Park"},"geometry":{"type":"MultiPolygon","coordinates":[[[[33.00914197235175,-12.88676105977086],[32.97827858865173,-12.883454673049645],[32.97255743054616,-12.879406095602004],[32.96414225055612,-12.865075006457966],[32.94643223968969,-12.847881280773658],[32.9551275181559,-12.824889964457094],[32.94710220414944,-12.800600108829121],[32.947379377467136,-12.790048205287764],[32.93852919465311,-12.773422217951765],[32.98862607278111,-12.727659369783641],[33.00284692037496,-12.70986313583074],[33.01528916355457,-12.66496451704467],[33.04993884994499,-12.620297057241551],[33.067688596089404,-12.606140877487213],[33.093778194225976,-12.594874478699165],[33.105833573140664,-12.609944635217872],[33.112717298467714,-12.61333293637409],[33.13363164103894,-12.59898114032084],[33.15214608593043,-12.596601991053323],[33.18481480978781,-12.608310129076564],[33.178025424527,-12.635163239981965],[33.18222269813822,-12.642105377050168],[33.19117353191306,-12.634566350940416],[33.20523664271972,-12.607255290202179],[33.22720387081267,-12.598601520976446],[33.24128070961714,-12.586290806868627],[33.267704238290705,-12.543791033226887],[33.28072153338015,-12.537185438861615],[33.29749071872505,-12.535105608132524],[33.29748287321821,-12.56334666385496],[33.288819747883835,-12.581342488071732],[33.274461187346795,-12.659470078200076],[33.27540253134067,-12.682257102956074],[33.2848629306245,-12.718545049352937],[33.2949106651472,-12.735525490980747],[33.30795791722153,-12.748297134219264],[33.31024825637601,-12.758178210053769],[33.30783969420723,-12.779567165193134],[33.299736925894805,-12.789197988431836],[33.2934073744445,-12.804405979532136],[33.29610701676221,-12.820553299982965],[33.29156189628083,-12.830170805903071],[33.296737807219365,-12.843774319916488],[33.2917343854335,-12.857380175930635],[33.30081412849673,-12.87238985801352],[33.29749265403546,-12.89779457211399],[33.30763918837057,-12.896968999724262],[33.32584866239743,-12.901848082701196],[33.337557462721094,-12.897438508477729],[33.351503397177545,-12.919022998411648],[33.34525435655367,-12.974643392061909],[33.329624911575245,-12.994665885463188],[33.31407873372273,-13.00405327377437],[33.30562948474918,-13.00220962090762],[33.29774698310963,-13.004786878037688],[33.29574845738003,-13.008903549094171],[33.29921121098158,-13.028097018290595],[33.295899720054344,-13.040199804773701],[33.25776752803795,-13.069846036679483],[33.25152283847874,-13.079536804752255],[33.24253752325075,-13.10063271021967],[33.24661648937362,-13.110738439237982],[33.24593459632907,-13.120830595177559],[33.252299859554334,-13.134306886929938],[33.246443861125634,-13.138870008417733],[33.23429689937422,-13.167356340886185],[33.228624223574684,-13.19290660695848],[33.19079600007336,-13.217352405773042],[33.164953789865734,-13.221936855190116],[33.15991569205949,-13.225385260727615],[33.146529794630716,-13.224145412913133],[33.14089427582273,-13.230026230422887],[33.131342187418745,-13.229380254903898],[33.12261935853001,-13.232667031124478],[33.1080501091029,-13.242059764802377],[33.104455674726296,-13.24953943781495],[33.095535684862405,-13.246378044658503],[33.074960692472374,-13.253248203089884],[33.06364174285127,-13.263288492019925],[33.07223760321035,-13.276904245737397],[33.072192944641785,-13.292719617906188],[33.02923098573985,-13.296037740007392],[33.02197317054265,-13.307829902244437],[32.990865710350505,-13.316167875032342],[32.97468424021284,-13.329332649138728],[32.93515136605059,-13.347501008835719],[32.924314155775185,-13.356260155158012],[32.919758640271475,-13.345208858843758],[32.94692774218124,-13.268137708193295],[32.952834348002106,-13.263020795968194],[32.96972843897728,-13.262526021729169],[32.982079006422445,-13.22908784144414],[32.991080909515894,-13.222749476887762],[33.01273574314053,-13.218987607299955],[33.016200223976284,-13.212612398965817],[33.005961260878834,-13.201219194913616],[32.99460805375109,-13.17524888736966],[32.977814861140196,-13.15685532479986],[32.978763541983085,-13.133525443979762],[32.97416944073753,-13.11564773476613],[32.9741855630168,-13.10757265530148],[32.9801697110656,-13.097698610559268],[32.98050644846694,-13.079134053829064],[32.993081664941265,-13.051590701589927],[32.98367809937751,-13.02854949300823],[32.9931160307473,-13.017915692098418],[32.99680368791919,-13.002190480296354],[33.01111896862352,-12.991329948825381],[33.0103093931465,-12.974392939376308],[33.01608493416432,-12.951415021708607],[33.0167133296304,-12.929920331388564],[33.0263458829605,-12.917503806152773],[33.01716085025102,-12.893541180536785],[33.00914197235175,-12.88676105977086]],[[32.991625060653966,-12.879652044658988],[32.99162765034028,-12.879581913333821],[32.99137235177436,-12.879155759880799],[32.991625060653966,-12.879652044658988]],[[32.991874692542986,-12.880142284485578],[32.991856897342714,-12.880088005494812],[32.991625060653966,-12.879652044658988],[32.991874692542986,-12.880142284485578]],[[32.99198750826368,-12.880486394869887],[32.99202608217799,-12.880439590114124],[32.991874692542986,-12.880142284485578],[32.99198750826368,-12.880486394869887]],[[32.9920174050949,-12.880508983070303],[32.99198750826368,-12.880486394869887],[32.9919141976687,-12.880575348300834],[32.9920174050949,-12.880508983070303]],[[32.99206345940432,-12.880543778849313],[32.992043874462105,-12.880491962522601],[32.9920174050949,-12.880508983070303],[32.99206345940432,-12.880543778849313]],[[32.99236511573164,-12.88101516554181],[32.992162560278004,-12.880800282471434],[32.992181663905576,-12.88085651469757],[32.99236511573164,-12.88101516554181]],[[32.99206345940432,-12.880543778849313],[32.992159471213505,-12.880797799142977],[32.992105251206674,-12.880575354127044],[32.99206345940432,-12.880543778849313]],[[32.99244864124199,-12.881089989393415],[32.992449132422486,-12.881081449161378],[32.99236511573164,-12.88101516554181],[32.99244864124199,-12.881089989393415]],[[32.99256257736063,-12.881185751504479],[32.992708106521526,-12.881319552184332],[32.99256961780908,-12.881191668923417],[32.99256257736063,-12.881185751504479]]],[[[32.9951780713867,-12.886433200693626],[32.99512368929137,-12.886450983553157],[32.99509325634813,-12.886394998035147],[32.9951780713867,-12.886433200693626]]],[[[32.99955506892338,-12.887839293366707],[32.99949261423372,-12.887809537386715],[32.99958689591499,-12.88785049784354],[32.99955506892338,-12.887839293366707]],[[32.99955506892338,-12.887839293366707],[32.99955166359432,-12.887835284388904],[32.99954932779771,-12.887834265923358],[32.99955506892338,-12.887839293366707]]]]}}]};
+
+const PARK_CENTER=[-12.9457,33.1358];
+const PARK_BOUNDS=[[-13.36,32.91],[-12.53,33.36]];
+const SC={lion:'#f59e0b',elephant:'#818cf8',giraffe:'#34d399',hippo:'#38bdf8'};
+
+const ANIMALS=[
+  {id:'KNP-L001',nm:'Chewa',sp:'lion',sx:'M',e:'🦁',lat:-12.78,lng:33.05,spd:3.2,st:'Active',bt:82,zone:'North',fx:48},
+  {id:'KNP-L002',nm:'Tumbuka',sp:'lion',sx:'F',e:'🦁',lat:-12.85,lng:33.18,spd:1.8,st:'Resting',bt:91,zone:'Central',fx:48},
+  {id:'KNP-L003',nm:'Ngoni',sp:'lion',sx:'M',e:'🦁',lat:-12.95,lng:33.08,spd:5.5,st:'Hunting',bt:67,zone:'South',fx:48},
+  {id:'KNP-L004',nm:'Yao',sp:'lion',sx:'F',e:'🦁',lat:-13.05,lng:33.22,spd:0.0,st:'Resting',bt:44,zone:'South',fx:24,al:'Low battery'},
+  {id:'KNP-L005',nm:'Lomwe',sp:'lion',sx:'M',e:'🦁',lat:-12.70,lng:33.15,spd:7.1,st:'Active',bt:78,zone:'North',fx:48},
+  {id:'KNP-L006',nm:'Sena',sp:'lion',sx:'F',e:'🦁',lat:-13.15,lng:33.12,spd:2.3,st:'Active',bt:85,zone:'South',fx:48,al:'Near boundary'},
+  {id:'KNP-E001',nm:'Kasitu',sp:'elephant',sx:'M',e:'🐘',lat:-12.88,lng:33.14,spd:4.1,st:'Active',bt:88,zone:'Central',fx:48},
+  {id:'KNP-E002',nm:'Dwangwa',sp:'elephant',sx:'F',e:'🐘',lat:-12.93,lng:33.25,spd:2.9,st:'Grazing',bt:76,zone:'East',fx:48},
+  {id:'KNP-E003',nm:'Bua',sp:'elephant',sx:'M',e:'🐘',lat:-13.08,lng:33.05,spd:3.7,st:'Active',bt:92,zone:'South',fx:48},
+  {id:'KNP-E004',nm:'Lifupa',sp:'elephant',sx:'F',e:'🐘',lat:-12.75,lng:33.20,spd:1.5,st:'Grazing',bt:61,zone:'North',fx:24,al:'Low battery'},
+  {id:'KNP-E005',nm:'Mchesi',sp:'elephant',sx:'M',e:'🐘',lat:-13.00,lng:33.30,spd:5.8,st:'Active',bt:73,zone:'East',fx:48},
+  {id:'KNP-G001',nm:'Mvuu',sp:'giraffe',sx:'M',e:'🦒',lat:-12.80,lng:33.22,spd:6.4,st:'Active',bt:87,zone:'North',fx:48},
+  {id:'KNP-G002',nm:'Njati',sp:'giraffe',sx:'F',e:'🦒',lat:-12.92,lng:33.17,spd:4.2,st:'Grazing',bt:79,zone:'Central',fx:48},
+  {id:'KNP-G003',nm:'Kalulu',sp:'giraffe',sx:'M',e:'🦒',lat:-13.10,lng:33.28,spd:3.9,st:'Active',bt:93,zone:'South',fx:48},
+  {id:'KNP-H001',nm:'Chipeta',sp:'hippo',sx:'M',e:'🦛',lat:-12.87,lng:33.10,spd:0.8,st:'In Water',bt:88,zone:'River',fx:48},
+  {id:'KNP-H002',nm:'Nkhata',sp:'hippo',sx:'F',e:'🦛',lat:-12.91,lng:33.09,spd:0.3,st:'In Water',bt:80,zone:'River',fx:48},
+  {id:'KNP-H003',nm:'Lifidzi',sp:'hippo',sx:'M',e:'🦛',lat:-13.03,lng:33.13,spd:1.9,st:'Active',bt:96,zone:'River',fx:48},
+];
+
+// ── MAP ──────────────────────────────────────────────────────────────────────
+const map=L.map('map',{center:PARK_CENTER,zoom:10,zoomControl:false});
+const BM={
+  sat:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'Esri',maxZoom:18}),
+  osm:L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'OSM',maxZoom:19}),
+  topo:L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{attribution:'OTM',maxZoom:17})
+};
+let curBm='sat';
+BM.sat.addTo(map);
+
+map.on('mousemove',e=>{
+  document.getElementById('mLat').textContent=e.latlng.lat.toFixed(4);
+  document.getElementById('mLng').textContent=e.latlng.lng.toFixed(4);
+});
+map.on('zoomend',()=>document.getElementById('mZm').textContent=map.getZoom());
+
+// KNP real boundary
+const npLayer=L.geoJSON(KNP,{
+  style:{color:'#22c55e',weight:2,fillColor:'#16a34a',fillOpacity:0.12,dashArray:'6,4'}
+}).addTo(map);
+npLayer.bindPopup('<div class="pt" style="color:#22c55e">&#127965; Kasungu National Park</div><div class="pr"><span>Area</span><span>2,316 km²</span></div><div class="pr"><span>District</span><span>Kasungu</span></div><div class="pr"><span>Country</span><span>Malawi</span></div>');
+
+// Zone polygons (visual management zones)
+const ZONES=[
+  {name:'North Zone',pts:[[-12.55,33.0],[-12.55,33.25],[-12.80,33.25],[-12.80,33.0]],color:'#818cf8'},
+  {name:'Central Zone',pts:[[-12.80,33.0],[-12.80,33.25],[-13.05,33.25],[-13.05,33.0]],color:'#34d399'},
+  {name:'South Zone',pts:[[-13.05,33.0],[-13.05,33.25],[-13.30,33.25],[-13.30,33.0]],color:'#f59e0b'},
+  {name:'River Corridor',pts:[[-12.62,33.08],[-12.62,33.14],[-13.18,33.18],[-13.18,33.12]],color:'#38bdf8'},
+];
+const zoneLayers=ZONES.map(z=>L.polygon(z.pts,{color:z.color,weight:1,fillColor:z.color,fillOpacity:0.07,dashArray:'4,3'})
+  .bindPopup('<div class="pt" style="color:'+z.color+'">'+z.name+'</div>'));
+let zonesOn=true;
+zoneLayers.forEach(z=>z.addTo(map));
+
+// Rivers
+[
+  [[-12.62,33.08],[-12.72,33.10],[-12.80,33.11],[-12.88,33.10],[-12.97,33.12],[-13.06,33.13],[-13.18,33.16]],
+  [[-12.70,33.22],[-12.79,33.20],[-12.88,33.19],[-12.97,33.22],[-13.05,33.28]]
+].forEach(r=>L.polyline(r,{color:'#38bdf8',weight:2.5,opacity:0.8}).addTo(map));
+
+L.circle([-12.887,33.103],{radius:3200,color:'#38bdf8',weight:1.5,fillColor:'#38bdf8',fillOpacity:0.25})
+  .addTo(map).bindPopup('<div class="pt" style="color:#38bdf8">&#128167; Lifupa Dam</div>');
+
+// ── LAYER GROUPS ──────────────────────────────────────────────────────────────
+const LGM={lion:L.layerGroup(),elephant:L.layerGroup(),giraffe:L.layerGroup(),hippo:L.layerGroup()};
+const LGP={lion:L.layerGroup(),elephant:L.layerGroup(),giraffe:L.layerGroup(),hippo:L.layerGroup()};
+Object.values(LGM).forEach(g=>g.addTo(map));
+Object.values(LGP).forEach(g=>g.addTo(map));
+const MO={};
+let pathsOn=true;
+const SPV={lion:true,elephant:true,giraffe:true,hippo:true};
+
+function mkIcon(a){
+  const c=SC[a.sp],isAl=!!a.al,sz=isAl?28:22;
+  const pulse=isAl?'animation:plsa 1.5s infinite;':'';
+  return L.divIcon({
+    className:'',
+    html:'<div style="width:'+sz+'px;height:'+sz+'px;background:'+c+'18;border:2px solid '+c+
+      ';border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:'+(sz-10)+'px;'+
+      'box-shadow:0 2px 8px '+c+'55;cursor:pointer;'+pulse+'">'+a.e+'</div>',
+    iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]
+  });
+}
+
+function mkPop(a){
+  return '<div class="pt" style="color:'+SC[a.sp]+'">'+a.e+' '+a.nm+
+    ' <small style="color:var(--t3);font-weight:400">'+a.id+'</small></div>'+
+    '<div class="pr"><span>Sex</span><span>'+a.sx+'</span></div>'+
+    '<div class="pr"><span>Speed</span><span>'+a.spd+' km/h</span></div>'+
+    '<div class="pr"><span>Status</span><span>'+a.st+'</span></div>'+
+    '<div class="pr"><span>Battery</span><span>'+a.bt+'%</span></div>'+
+    '<div class="pr"><span>Zone</span><span>'+a.zone+'</span></div>'+
+    (a.al?'<div style="color:var(--red);font-size:10px;margin-top:5px;">&#9888; '+a.al+'</div>':'');
+}
+
+function genPath(a,hrs){
+  const pts=[];let lt=a.lat,ln=a.lng;
+  const steps=Math.min(hrs*2,80);
+  for(let i=steps;i>=0;i--){lt+=(Math.random()-.5)*.015;ln+=(Math.random()-.5)*.015;pts.push([lt,ln]);}
+  pts.push([a.lat,a.lng]);return pts;
+}
+
+function initMarkers(){
+  ANIMALS.forEach(a=>{
+    const m=L.marker([a.lat,a.lng],{icon:mkIcon(a)}).addTo(LGM[a.sp]);
+    m.bindPopup(mkPop(a),{maxWidth:210});
+    m.on('click',()=>selAnimal(a));
+    const pl=L.polyline(genPath(a,24),{color:SC[a.sp],weight:2,opacity:0.5,dashArray:'5,4'});
+    LGP[a.sp].addLayer(pl);
+    MO[a.id]={m,d:a};
+  });
+}
+initMarkers();
+
+function rebuildPaths(){
+  const hrs=parseInt(document.getElementById('trSlider').value);
+  Object.keys(LGP).forEach(sp=>LGP[sp].clearLayers());
+  ANIMALS.forEach(a=>{
+    if(!SPV[a.sp])return;
+    const pl=L.polyline(genPath(a,hrs),{color:SC[a.sp],weight:2,opacity:0.5,dashArray:'5,4'});
+    LGP[a.sp].addLayer(pl);
+  });
+}
+
+// ── CONTROLS ─────────────────────────────────────────────────────────────────
+function setBm(k,el){
+  ['pill-sat','pill-osm','pill-topo'].forEach(id=>{const e=document.getElementById(id);if(e)e.classList.remove('active');});
+  el.classList.add('active');
+  map.removeLayer(BM[curBm]);BM[k].addTo(map);BM[k].bringToBack();curBm=k;
+}
+function fitPark(){map.fitBounds(PARK_BOUNDS,{padding:[20,20]});}
+function togglePaths(el){
+  pathsOn=!pathsOn;el.classList.toggle('active',pathsOn);
+  Object.keys(LGP).forEach(sp=>{if(SPV[sp]){pathsOn?map.addLayer(LGP[sp]):map.removeLayer(LGP[sp]);}});
+}
+function toggleZones(el){
+  zonesOn=!zonesOn;el.classList.toggle('active',zonesOn);
+  zoneLayers.forEach(z=>zonesOn?z.addTo(map):map.removeLayer(z));
+}
+function toggleCluster(el){el.classList.toggle('on-grn');}
+function toggleHeat(el){el.classList.toggle('on');}
+function toggleRuler(el){el.classList.toggle('on');}
+
+function toggleSp(sp,btn){
+  SPV[sp]=!SPV[sp];btn.classList.toggle('on',SPV[sp]);
+  SPV[sp]?map.addLayer(LGM[sp]):map.removeLayer(LGM[sp]);
+  SPV[sp]?map.addLayer(LGP[sp]):map.removeLayer(LGP[sp]);
+}
+function focusSp(sp,card){
+  document.querySelectorAll('.sp-card').forEach(c=>c.classList.remove('active'));
+  card.classList.add('active');
+  const first=ANIMALS.find(a=>a.sp===sp);
+  if(first)selAnimal(first);
+}
+
+// ── SELECTED ANIMAL ───────────────────────────────────────────────────────────
+let curA=ANIMALS[0];
+let chartMode='activity';
+
+function selAnimal(a){
+  curA=a;
+  document.getElementById('dAva').textContent=a.e;
+  document.getElementById('dAva').style.borderColor=SC[a.sp];
+  document.getElementById('dName').textContent=a.nm+' — '+a.sx;
+  document.getElementById('dId').textContent=a.id+' · GPS-'+(Math.floor(Math.random()*90+10))+'A';
+  document.getElementById('dSpd').textContent=a.spd+' km/h';
+  document.getElementById('dFix').textContent=(Math.floor(Math.random()*9)+1)+'m ago';
+  document.getElementById('dZone').textContent=a.zone;
+  document.getElementById('dFxd').textContent=a.fx;
+  const pct=a.bt;
+  const bc=pct>60?'var(--grn)':pct>25?'var(--amb)':'var(--red)';
+  document.getElementById('dBatt').textContent=pct+'%';
+  document.getElementById('dBattFill').style.width=pct+'%';
+  document.getElementById('dBattFill').style.background=bc;
+  const stClass=a.al?'b-dn':(a.st==='Hunting'||a.st==='Alert'?'b-wn':'b-ok');
+  const stEl=document.getElementById('dStBadge');
+  stEl.className='det-status '+stClass;
+  stEl.textContent='● '+a.st;
+  document.getElementById('mSel').textContent=a.e+' '+a.nm;
+  map.panTo([a.lat,a.lng]);
+  drawSpark();
+  document.querySelectorAll('.ali').forEach(el=>el.classList.toggle('sel',el.dataset.id===a.id));
+}
+selAnimal(ANIMALS[0]);
+
+// ── ANIMAL LIST ───────────────────────────────────────────────────────────────
+let spFilter='all';
+function filterSp(sp,btn){
+  spFilter=sp;
+  document.querySelectorAll('.af-btn').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');
+  buildAlist();
+}
+function filterAnimals(q){
+  const ql=q.toLowerCase();
+  document.querySelectorAll('.ali').forEach(el=>{
+    const nm=el.querySelector('.ali-name').textContent.toLowerCase();
+    const sub=el.querySelector('.ali-sub').textContent.toLowerCase();
+    el.style.display=(nm.includes(ql)||sub.includes(ql))?'':'none';
+  });
+}
+
+function buildAlist(){
+  const el=document.getElementById('alist');el.innerHTML='';
+  const list=spFilter==='all'?ANIMALS:ANIMALS.filter(a=>a.sp===spFilter);
+  list.forEach(a=>{
+    const d=document.createElement('div');
+    d.className='ali'+(a.id===curA.id?' sel':'');
+    d.dataset.id=a.id;
+    const bc=a.al?'b-dn':(a.st==='Hunting'?'b-wn':'b-ok');
+    d.innerHTML='<div class="ali-dot" style="background:'+SC[a.sp]+'"></div>'+
+      '<div class="ali-info"><div class="ali-name">'+a.e+' '+a.nm+'</div>'+
+      '<div class="ali-sub">'+a.id+' · '+a.zone+'</div></div>'+
+      '<span class="ali-badge '+bc+'">'+(a.al?'ALERT':a.st)+'</span>';
+    d.onclick=()=>selAnimal(a);
+    el.appendChild(d);
+  });
+}
+buildAlist();
+
+// ── SPARKLINE ─────────────────────────────────────────────────────────────────
+function setChartMode(mode,btn){
+  chartMode=mode;
+  document.querySelectorAll('.ctab').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  drawSpark();
+}
+function drawSpark(){
+  const cv=document.getElementById('spark');
+  if(!cv.offsetWidth)return;
+  const ctx=cv.getContext('2d');
+  cv.width=cv.offsetWidth*2;cv.height=120;
+  const w=cv.width,h=cv.height;
+  ctx.clearRect(0,0,w,h);
+  const pts=Array.from({length:24},(_,i)=>{
+    if(chartMode==='speed')return Math.random()*8;
+    if(chartMode==='distance')return Math.random()*5+1;
+    return Math.random()*70+20;
+  });
+  const mx=Math.max(...pts),mn=Math.min(...pts);
+  const c=SC[curA.sp];
+  // Grid lines
+  ctx.strokeStyle='rgba(255,255,255,0.05)';ctx.lineWidth=1;
+  for(let i=0;i<4;i++){const y=h*i/3;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+  // Line
+  ctx.beginPath();
+  pts.forEach((v,i)=>{
+    const x=(i/(pts.length-1))*w;
+    const y=h-((v-mn)/(mx-mn||1))*h*.8-h*.1;
+    i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  });
+  ctx.strokeStyle=c;ctx.lineWidth=2.5;ctx.stroke();
+  ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.closePath();
+  const g=ctx.createLinearGradient(0,0,0,h);
+  g.addColorStop(0,c+'55');g.addColorStop(1,c+'00');
+  ctx.fillStyle=g;ctx.fill();
+  // Hour labels
+  ctx.fillStyle='rgba(148,163,184,0.6)';ctx.font='16px JetBrains Mono';
+  ['0h','6h','12h','18h','23h'].forEach((lbl,i)=>{
+    const x=(i/4)*w;ctx.fillText(lbl,x+2,h-2);
+  });
+}
+window.addEventListener('resize',drawSpark);
+setTimeout(drawSpark,400);
+
+// ── CLOCK & DATE ──────────────────────────────────────────────────────────────
+function tick(){
+  const n=new Date();
+  document.getElementById('clk').textContent=n.toTimeString().slice(0,8);
+  document.getElementById('dat').textContent=n.toDateString();
+}
+setInterval(tick,1000);tick();
+
+// ── SYNC COUNTER ──────────────────────────────────────────────────────────────
+let syncSec=0;
+setInterval(()=>{syncSec++;document.getElementById('lastSync').textContent=syncSec+'s ago';},1000);
+setTimeout(()=>{syncSec=0;},15000);
+
+// ── ALERTS ────────────────────────────────────────────────────────────────────
+const ALRT=[
+  {t:'d',i:'🚨',m:'Sena (L006) boundary proximity — western fence'},
+  {t:'w',i:'🔋',m:'Yao (L004) battery at 44% — schedule recharge'},
+  {t:'i',i:'📡',m:'All 17 GPS collars reporting normally'},
+  {t:'g',i:'🐘',m:'Kasitu herd near Lifupa Dam — 4 individuals'},
+  {t:'g',i:'🦛',m:'Hippos within river corridor — normal activity'},
+  {t:'w',i:'🚗',m:'Unregistered vehicle detected near North Gate'},
+  {t:'d',i:'🦁',m:'Ngoni pride — hunting behaviour detected (South)'},
+  {t:'g',i:'🦒',m:'Kalulu entered southern grassland — grazing'},
+  {t:'i',i:'🛰',m:'Satellite fix synced — 1,124 locations logged today'},
+  {t:'w',i:'🐘',m:'Lifupa (E004) low battery — vet team notified'},
+];
+let ai=0;
+function pushAlert(){
+  const fd=document.getElementById('aFeed');
+  const a=ALRT[ai%ALRT.length];ai++;
+  const d=document.createElement('div');
+  d.className='af-item '+a.t;
+  d.innerHTML='<div class="af-icon">'+a.i+'</div>'+
+    '<div class="af-body"><div class="af-msg">'+a.m+'</div>'+
+    '<div class="af-time">'+new Date().toTimeString().slice(0,8)+'</div></div>';
+  fd.insertBefore(d,fd.firstChild);
+  if(fd.children.length>9)fd.removeChild(fd.lastChild);
+}
+for(let i=0;i<5;i++)pushAlert();
+setInterval(pushAlert,9000);
+
+// ── LIVE MOVEMENT ─────────────────────────────────────────────────────────────
+setInterval(()=>{
+  ANIMALS.forEach(a=>{
+    a.lat+=(Math.random()-.5)*.003;a.lng+=(Math.random()-.5)*.003;
+    a.spd=Math.max(0,+(a.spd+(Math.random()-.5)*.6).toFixed(1));
+    if(MO[a.id])MO[a.id].m.setLatLng([a.lat,a.lng]);
+  });
+  if(curA)selAnimal(curA);
+},8000);
+
+// Pulse keyframe
+const st=document.createElement('style');
+st.textContent='@keyframes plsa{0%,100%{opacity:1;}50%{opacity:0.5;}}';
+document.head.appendChild(st);
+</script>
+</body>
+</html>
